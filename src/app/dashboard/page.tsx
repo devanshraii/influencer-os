@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { supabase } from '@/library/supabase';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/components/ui/toast';
 import { formatCompactNumber, formatINR, PIPELINE_STAGES } from '@/lib/format';
 import {
   Target,
@@ -18,6 +19,8 @@ import {
   AlertCircle,
   Plus,
   TrendingUp,
+  Link2,
+  Radar,
 } from 'lucide-react';
 
 type OverviewData = {
@@ -40,12 +43,14 @@ type OverviewData = {
   approvals: Array<{ id: string; status: string; deliverable_type: string; created_at: string }>;
   deliverables: Array<{
     id: string;
+    campaign_id?: string;
     status: string;
     views?: number;
     likes?: number;
     comments?: number;
     agreed_fee?: number;
-    creators?: { pricing?: number };
+    campaigns?: { id?: string; name?: string };
+    creators?: { id?: string; name?: string; pricing?: number };
   }>;
   activityLogs: Array<{
     id: string;
@@ -57,7 +62,9 @@ type OverviewData = {
 };
 
 export default function DashboardOverviewPage() {
+  const { toast } = useToast();
   const [data, setData] = useState<OverviewData | null>(null);
+  const [userId, setUserId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -67,10 +74,11 @@ export default function DashboardOverviewPage() {
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        const userId = session?.user?.id;
-        if (!userId) return;
+        const uid = session?.user?.id;
+        if (!uid) return;
+        setUserId(uid);
 
-        const res = await fetch(`/api/reports?userId=${userId}`);
+        const res = await fetch(`/api/reports?userId=${uid}`);
         if (!res.ok) throw new Error('Failed to load workspace overview');
         const json = await res.json();
         setData(json);
@@ -373,9 +381,110 @@ export default function DashboardOverviewPage() {
               </div>
               <ArrowUpRight className="w-4 h-4 text-zinc-400" />
             </Link>
+
+            {userId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/apply/${userId}`;
+                  navigator.clipboard.writeText(url);
+                  toast({
+                    title: 'Creator Intake Link Copied',
+                    description: 'Creators can apply directly into your Talent Network CRM.',
+                    variant: 'success',
+                  });
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 transition-all text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <Link2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-emerald-950">Creator Application Link</div>
+                    <div className="text-xs text-emerald-700">Copy public intake form for your bio</div>
+                  </div>
+                </div>
+                <Badge variant="success">Copy</Badge>
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Bottleneck & Follow-Up Radar */}
+      {deliverables.length > 0 && (
+        <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <Radar className="w-4 h-4 text-blue-600" />
+              <h2 className="text-base font-bold text-zinc-900">Bottleneck &amp; Follow-Up Radar</h2>
+            </div>
+            <span className="text-xs text-zinc-500">
+              Creators waiting in Reached Out, Negotiating, or Product Sent stages
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {[
+              {
+                stage: 'Reached Out',
+                label: 'Awaiting Reply',
+                hint: 'Send a quick WhatsApp follow-up',
+                color: 'border-l-blue-500',
+              },
+              {
+                stage: 'Negotiating',
+                label: 'Fee / SOW Pending',
+                hint: 'Lock agreed fee or issue SOW contract',
+                color: 'border-l-amber-500',
+              },
+              {
+                stage: 'Product Sent',
+                label: 'Draft Due Soon',
+                hint: 'Share Creator Portal link for draft upload',
+                color: 'border-l-violet-500',
+              },
+            ].map((bucket) => {
+              const items = deliverables.filter((d) => d.status === bucket.stage);
+              return (
+                <div
+                  key={bucket.stage}
+                  className={`p-4 rounded-xl bg-zinc-50 border border-zinc-200 border-l-4 ${bucket.color} flex flex-col justify-between gap-2`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-600">
+                        {bucket.label}
+                      </span>
+                      <Badge variant="secondary">{items.length}</Badge>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-1">{bucket.hint}</p>
+                  </div>
+                  {items.length > 0 ? (
+                    <div className="pt-2 border-t border-zinc-200/70 space-y-1">
+                      {items.slice(0, 3).map((it) => (
+                        <Link
+                          key={it.id}
+                          href={`/dashboard/campaigns/${it.campaigns?.id || it.campaign_id || ''}`}
+                          className="text-xs font-semibold text-zinc-800 hover:text-blue-600 flex items-center justify-between truncate"
+                        >
+                          <span className="truncate">{it.creators?.name || 'Creator'}</span>
+                          <span className="text-[10px] text-zinc-400 shrink-0 ml-2">
+                            {it.campaigns?.name || ''}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-zinc-400 pt-1">All clear</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Grid: Recent Campaigns & Activity Feed */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

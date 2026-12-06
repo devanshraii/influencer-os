@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/library/supabase';
+import { isAdminEmail } from '@/lib/admin';
 import {
   Search,
   LayoutDashboard,
@@ -12,6 +13,7 @@ import {
   CheckSquare,
   CreditCard,
   BarChart3,
+  Inbox,
   ArrowRight,
   Plus,
 } from 'lucide-react';
@@ -32,6 +34,7 @@ export function CommandPalette() {
   const [activeIndex, setActiveIndex] = useState(0);
   const router = useRouter();
 
+  const [userEmail, setUserEmail] = useState<string>('');
   const [campaigns, setCampaigns] = useState<
     { id: string; name: string; client_brand?: string; status?: string }[]
   >([]);
@@ -77,6 +80,7 @@ export function CommandPalette() {
         } = await supabase.auth.getSession();
         const userId = session?.user?.id;
         if (!userId) return;
+        setUserEmail(session?.user?.email || '');
 
         const [campRes, createRes] = await Promise.all([
           fetch(`/api/campaigns?userId=${userId}`),
@@ -106,6 +110,9 @@ export function CommandPalette() {
         { id: 'nav-approvals', group: 'Navigation', title: 'Content Approvals', subtitle: 'Review drafts & send feedback', href: '/dashboard/approvals', icon: <CheckSquare className="w-4 h-4 text-violet-600" /> },
         { id: 'nav-payments', group: 'Navigation', title: 'Payments & Invoices', subtitle: 'Ledger, TDS/GST & PDF invoices', href: '/dashboard/payments', icon: <CreditCard className="w-4 h-4 text-rose-600" /> },
         { id: 'nav-reports', group: 'Navigation', title: 'ROI & Financial Reports', subtitle: 'Charts, P&L & CPM metrics', href: '/dashboard/reports', icon: <BarChart3 className="w-4 h-4 text-indigo-600" /> },
+        ...(isAdminEmail(userEmail)
+          ? [{ id: 'nav-leads', group: 'Navigation' as const, title: 'Inbound Sales Leads', subtitle: 'Admin-only landing page requests', href: '/dashboard/leads', icon: <Inbox className="w-4 h-4 text-emerald-600" /> }]
+          : []),
       ] satisfies PaletteItem[]
     ).filter((i) => !q || i.title.toLowerCase().includes(q) || (i.subtitle || '').toLowerCase().includes(q));
 
@@ -146,7 +153,7 @@ export function CommandPalette() {
       }));
 
     return [...quickActions, ...campItems, ...creatorItems, ...navItems];
-  }, [searchTerm, campaigns, creators]);
+  }, [searchTerm, campaigns, creators, userEmail]);
 
   const handleSelect = (href: string) => {
     setIsOpen(false);

@@ -191,3 +191,11 @@ CREATE TABLE IF NOT EXISTS public.leads (
   monthly_spend TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- 11. Workspace Settings (Dynamic Admin Invite Code)
+CREATE TABLE IF NOT EXISTS public.workspace_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);

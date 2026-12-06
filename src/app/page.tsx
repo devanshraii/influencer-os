@@ -825,9 +825,9 @@ export default function LandingPage() {
             <Link href="/login" className="hover:text-zinc-950 transition-colors">
               Brand Login
             </Link>
-            <a href="mailto:hello@invode.com" className="hover:text-zinc-950 transition-colors">
+            {/* <a href="mailto:hello@invode.com" className="hover:text-zinc-950 transition-colors">
               hello@invode.com
-            </a>
+            </a> */}
           </div>
         </div>
       </footer>

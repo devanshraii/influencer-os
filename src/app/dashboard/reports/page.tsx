@@ -392,12 +392,13 @@ export default function ReportsPage() {
                   <th className="px-6 py-3 text-left text-[11px] font-bold text-emerald-500 uppercase">Comments</th>
                   <th className="px-6 py-3 text-right text-[11px] font-bold text-zinc-400 uppercase">ER</th>
                   <th className="px-6 py-3 text-right text-[11px] font-bold text-zinc-400 uppercase">CPM</th>
+                  <th className="px-6 py-3 text-right text-[11px] font-bold text-zinc-400 uppercase">Efficiency</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-zinc-100">
                 {filteredDeliverables.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-sm text-zinc-500">
+                    <td colSpan={8} className="px-6 py-12 text-center text-sm text-zinc-500">
                       No deliverables match your filters.
                     </td>
                   </tr>
@@ -409,6 +410,16 @@ export default function ReportsPage() {
                     const itemCpm = views > 0 ? (cost / views) * 1000 : 0;
                     const itemER = views > 0 ? (engagements / views) * 100 : 0;
                     const isLive = item.status === 'Posted' || item.status === 'Completed';
+                    const efficiency =
+                      views === 0
+                        ? { label: 'Pending Data', variant: 'secondary' as const }
+                        : itemER >= 4 && itemCpm > 0 && itemCpm <= 250
+                        ? { label: 'Scale Partner', variant: 'success' as const }
+                        : views >= 100000
+                        ? { label: 'High Reach', variant: 'info' as const }
+                        : itemCpm > 500
+                        ? { label: 'High CPM', variant: 'danger' as const }
+                        : { label: 'On Track', variant: 'secondary' as const };
 
                     return (
                       <tr key={item.id} className="hover:bg-zinc-50">
@@ -461,6 +472,9 @@ export default function ReportsPage() {
                           <Badge variant={itemCpm > 500 && views > 100 ? 'danger' : 'secondary'}>
                             ₹{itemCpm.toFixed(2)}
                           </Badge>
+                        </td>
+                        <td className="px-6 py-3.5 whitespace-nowrap text-right">
+                          <Badge variant={efficiency.variant}>{efficiency.label}</Badge>
                         </td>
                       </tr>
                     );

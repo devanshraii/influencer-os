@@ -18,7 +18,7 @@ import {
   buildWhatsAppUrl,
   buildMailtoUrl,
 } from '@/lib/format';
-import { Mail, MessageCircle, Trash2, Edit3, ArrowLeft, ExternalLink } from 'lucide-react';
+import { Mail, MessageCircle, Trash2, Edit3, ArrowLeft, ExternalLink, FileSpreadsheet, Copy, Printer, X } from 'lucide-react';
 
 type CreatorRecord = {
   id: string;
@@ -86,6 +86,7 @@ export default function CreatorDetailPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showMediaKit, setShowMediaKit] = useState(false);
   const [formData, setFormData] = useState<CreatorFormState>({});
 
   const fetchCreator = useCallback(async () => {
@@ -232,6 +233,9 @@ export default function CreatorDetailPage() {
   const totalEarned = paymentHistory
     .filter((p) => p.status === 'Paid')
     .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const totalCampaignViews = campaignHistory.reduce((sum, c) => sum + Number(c.views || 0), 0);
+  const avgCostPerView =
+    totalCampaignViews > 0 && totalEarned > 0 ? (totalEarned / totalCampaignViews).toFixed(2) : '0.00';
 
   const waLink = buildWhatsAppUrl(
     creator.phone_number,
@@ -303,6 +307,14 @@ export default function CreatorDetailPage() {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setShowMediaKit(true)}
+            className="bg-white gap-1"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" /> Media Kit
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             className="text-red-600 border-red-200 hover:bg-red-50 bg-white gap-1"
             onClick={() => setShowDeleteConfirm(true)}
           >
@@ -313,6 +325,96 @@ export default function CreatorDetailPage() {
           </Button>
         </div>
       </div>
+
+      {/* Creator Performance Scorecard Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white border border-zinc-200 rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Campaigns</div>
+          <div className="text-xl font-black text-zinc-900 mt-0.5">{campaignHistory.length}</div>
+        </div>
+        <div className="bg-white border border-zinc-200 rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Cumulative Views</div>
+          <div className="text-xl font-black text-blue-600 mt-0.5">{formatCompactNumber(totalCampaignViews)}</div>
+        </div>
+        <div className="bg-white border border-zinc-200 rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Lifetime Paid</div>
+          <div className="text-xl font-black text-emerald-600 mt-0.5">{formatINR(totalEarned)}</div>
+        </div>
+        <div className="bg-zinc-950 text-white rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Effective CPV</div>
+          <div className="text-xl font-black mt-0.5">₹{avgCostPerView}</div>
+        </div>
+      </div>
+
+      {/* Media Kit Modal */}
+      {showMediaKit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl max-w-lg w-full p-6 space-y-5">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-zinc-950 text-white font-black text-lg flex items-center justify-center">
+                  {creator.name.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-zinc-900">{creator.name} — Media Kit</h3>
+                  <p className="text-xs text-zinc-500">
+                    {creator.niche_category || 'Creator'} • {creator.city || 'India'} • {tier.label} Tier
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setShowMediaKit(false)} className="text-zinc-400 hover:text-zinc-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                <div className="text-[10px] font-bold uppercase text-zinc-400">Followers</div>
+                <div className="text-base font-black text-zinc-900 mt-0.5">
+                  {formatCompactNumber(creator.follower_count)}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                <div className="text-[10px] font-bold uppercase text-zinc-400">Eng. Rate</div>
+                <div className="text-base font-black text-emerald-600 mt-0.5">
+                  {creator.engagement_rate ? `${creator.engagement_rate}%` : '-'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                <div className="text-[10px] font-bold uppercase text-zinc-400">Rate Card</div>
+                <div className="text-base font-black text-zinc-900 mt-0.5">
+                  {creator.pricing ? formatINR(creator.pricing) : 'TBD'}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-1.5 text-zinc-700">
+              <div><strong>Instagram:</strong> {handles.instagram || handles.primary || '-'}</div>
+              {handles.youtube && <div><strong>YouTube:</strong> {handles.youtube}</div>}
+              <div><strong>Languages:</strong> {creator.language || '-'}</div>
+              <div><strong>Past Invode Reach:</strong> {formatCompactNumber(totalCampaignViews)} views across {campaignHistory.length} campaign(s)</div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const summary = `${creator.name} (${tier.label} • ${creator.niche_category || 'General'})\nHandle: ${handles.primary || '-'}\nFollowers: ${formatCompactNumber(creator.follower_count)} | ER: ${creator.engagement_rate || 0}%\nEst. Rate: ${formatINR(creator.pricing)}`;
+                  navigator.clipboard.writeText(summary);
+                  toast({ title: 'Media kit summary copied!', variant: 'success' });
+                }}
+                className="gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy Card
+              </Button>
+              <Button size="sm" onClick={() => window.print()} className="bg-zinc-900 text-white gap-1.5">
+                <Printer className="w-3.5 h-3.5" /> Print
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {!isEditing ? (
         <div className="space-y-6">

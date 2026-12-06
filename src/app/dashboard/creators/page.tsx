@@ -17,7 +17,7 @@ import {
   downloadCSV,
   parseCSV,
 } from '@/lib/format';
-import { Plus, Upload, Download, Search, ArrowUpDown, Target, X } from 'lucide-react';
+import { Plus, Upload, Download, Search, ArrowUpDown, Target, X, Link2 } from 'lucide-react';
 
 type Creator = {
   id: string;
@@ -377,6 +377,21 @@ function CreatorsContent() {
     });
   })();
 
+  const handleCopyIntakeLink = async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+    if (!userId) return;
+    const url = `${window.location.origin}/apply/${userId}`;
+    navigator.clipboard.writeText(url);
+    toast({
+      title: 'Creator Application Link Copied',
+      description: 'Share this URL in your bio or DMs — creators who apply automatically appear in your CRM.',
+      variant: 'success',
+    });
+  };
+
   return (
     <div className="space-y-6 pb-8">
       {/* Header */}
@@ -388,6 +403,9 @@ function CreatorsContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleCopyIntakeLink} className="bg-white gap-1.5">
+            <Link2 className="w-3.5 h-3.5 text-emerald-600" /> Intake Form Link
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setIsImportOpen(true)} className="bg-white gap-1.5">
             <Upload className="w-3.5 h-3.5" /> Import CSV
           </Button>

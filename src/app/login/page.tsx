@@ -21,8 +21,6 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  const SECRET_INVITE_CODE = process.env.NEXT_PUBLIC_INVITE_CODE || 'INVODE-VIP-2026';
-
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -38,7 +36,13 @@ export default function AuthPage() {
         if (signInError) throw signInError;
         router.push('/dashboard');
       } else {
-        if (accessCode.trim() !== SECRET_INVITE_CODE) {
+        const verifyRes = await fetch('/api/invite-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: accessCode.trim() }),
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok || !verifyData.valid) {
           throw new Error('Invalid or expired Workspace Invite Code.');
         }
 

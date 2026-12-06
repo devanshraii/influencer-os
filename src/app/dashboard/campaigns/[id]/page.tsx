@@ -19,6 +19,8 @@ import {
   buildMailtoUrl,
   interpolateTemplate,
   validateExternalMediaUrl,
+  generateSmartCampaignBrief,
+  scoreCreatorMatch,
 } from '@/lib/format';
 import { DEFAULT_OUTREACH_TEMPLATES } from '@/lib/automation';
 import {
@@ -43,6 +45,7 @@ import {
   Presentation,
   MessageCircle,
   Mail,
+  Sparkles,
 } from 'lucide-react';
 
 type PipelineRecord = {
@@ -87,6 +90,7 @@ type AvailableCreator = {
   city?: string;
   pricing?: number;
   follower_count?: number;
+  engagement_rate?: number;
 };
 
 type ActivityLogItem = {
@@ -1588,18 +1592,38 @@ export default function CampaignDetailPage() {
                 </div>
               )}
             </div>
-            <div className="px-6 py-4 border-t border-zinc-200 bg-zinc-50 flex justify-end gap-2">
+            <div className="px-6 py-4 border-t border-zinc-200 bg-zinc-50 flex flex-wrap items-center justify-between gap-2">
               {isEditingBrief ? (
                 <>
-                  <Button variant="outline" onClick={() => setIsEditingBrief(false)}>
-                    Cancel
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setBriefText(
+                        generateSmartCampaignBrief({
+                          name: campaign.name,
+                          brand: campaign.client_brand,
+                          platform: campaign.platform,
+                        })
+                      );
+                      toast({ title: 'Generated agency brief template!', variant: 'success' });
+                    }}
+                    className="bg-white gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Auto-Draft Brief
                   </Button>
-                  <Button onClick={handleSaveBrief} disabled={isSavingBrief} className="bg-zinc-900 text-white">
-                    {isSavingBrief ? 'Saving...' : 'Save Brief'}
-                  </Button>
+                  <div className="flex gap-2 ml-auto">
+                    <Button variant="outline" onClick={() => setIsEditingBrief(false)}>
+                      Cancel
+                    </Button>
+                    <Button onClick={handleSaveBrief} disabled={isSavingBrief} className="bg-zinc-900 text-white">
+                      {isSavingBrief ? 'Saving...' : 'Save Brief'}
+                    </Button>
+                  </div>
                 </>
               ) : (
-                <Button variant="outline" onClick={() => setIsEditingBrief(true)}>
+                <Button variant="outline" onClick={() => setIsEditingBrief(true)} className="ml-auto">
                   Edit Brief
                 </Button>
               )}
@@ -1612,23 +1636,62 @@ export default function CampaignDetailPage() {
       {isAddModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-lg border border-zinc-200 flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-lg font-bold text-zinc-900">Add Creators to Pipeline</h2>
-              {filteredAvailableCreators.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedCreatorIds(
-                      selectedCreatorIds.length === filteredAvailableCreators.length
-                        ? []
-                        : filteredAvailableCreators.map((c) => c.id)
-                    )
-                  }
-                  className="text-xs font-semibold text-blue-600 hover:underline"
-                >
-                  {selectedCreatorIds.length === filteredAvailableCreators.length ? 'Deselect All' : 'Select All Filtered'}
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {filteredAvailableCreators.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let remaining = Math.max(0, totalBudget - totalCommitted);
+                      const ranked = [...filteredAvailableCreators]
+                        .map((c) => ({
+                          creator: c,
+                          match: scoreCreatorMatch({
+                            creatorPricing: c.pricing,
+                            engagementRate: c.engagement_rate,
+                            followers: c.follower_count,
+                            remainingBudget: remaining || 100000,
+                          }),
+                        }))
+                        .sort((a, b) => b.match.score - a.match.score);
+
+                      const picked: string[] = [];
+                      for (const item of ranked) {
+                        const cost = Number(item.creator.pricing || 0);
+                        if (remaining <= 0 || cost <= remaining) {
+                          picked.push(item.creator.id);
+                          remaining -= cost;
+                          if (picked.length >= 6) break;
+                        }
+                      }
+                      setSelectedCreatorIds(picked);
+                      toast({
+                        title: `Auto-selected ${picked.length} best-fit creator(s)`,
+                        variant: 'success',
+                      });
+                    }}
+                    className="text-xs font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                  >
+                    <Sparkles className="w-3 h-3" /> Auto-Pick Best Fit
+                  </button>
+                )}
+                {filteredAvailableCreators.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedCreatorIds(
+                        selectedCreatorIds.length === filteredAvailableCreators.length
+                          ? []
+                          : filteredAvailableCreators.map((c) => c.id)
+                      )
+                    }
+                    className="text-xs font-semibold text-blue-600 hover:underline"
+                  >
+                    {selectedCreatorIds.length === filteredAvailableCreators.length ? 'Deselect All' : 'Select All'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
@@ -1661,6 +1724,12 @@ export default function CampaignDetailPage() {
               ) : (
                 filteredAvailableCreators.map((c) => {
                   const isSelected = selectedCreatorIds.includes(c.id);
+                  const match = scoreCreatorMatch({
+                    creatorPricing: c.pricing,
+                    engagementRate: c.engagement_rate,
+                    followers: c.follower_count,
+                    remainingBudget: Math.max(0, totalBudget - totalCommitted),
+                  });
                   return (
                     <div
                       key={c.id}
@@ -1674,14 +1743,28 @@ export default function CampaignDetailPage() {
                       }`}
                     >
                       <input type="checkbox" checked={isSelected} readOnly className="w-4 h-4 rounded pointer-events-none" />
-                      <div className="flex-1 flex justify-between items-center">
+                      <div className="flex-1 flex justify-between items-center gap-2">
                         <div>
-                          <div className="font-semibold text-sm text-zinc-900">{c.name}</div>
+                          <div className="font-semibold text-sm text-zinc-900 flex items-center gap-2">
+                            {c.name}
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                match.score >= 85
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : match.score >= 70
+                                  ? 'bg-blue-50 text-blue-700'
+                                  : 'bg-zinc-100 text-zinc-500'
+                              }`}
+                            >
+                              {match.score}% {match.label}
+                            </span>
+                          </div>
                           <div className="text-xs text-zinc-500">
-                            {c.niche_category || 'General'} {c.city ? `• ${c.city}` : ''}
+                            {c.niche_category || 'General'} {c.city ? `• ${c.city}` : ''}{' '}
+                            {c.engagement_rate ? `• ${c.engagement_rate}% ER` : ''}
                           </div>
                         </div>
-                        <div className="text-xs font-semibold text-zinc-700 bg-zinc-100 px-2 py-1 rounded">
+                        <div className="text-xs font-semibold text-zinc-700 bg-zinc-100 px-2 py-1 rounded shrink-0">
                           {formatINR(c.pricing)}
                         </div>
                       </div>

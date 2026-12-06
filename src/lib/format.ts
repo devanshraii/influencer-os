@@ -219,3 +219,64 @@ export function validateExternalMediaUrl(rawUrl: string): {
 
   return { valid: true, provider: host.replace(/^www\./, '') };
 }
+
+export function generateSmartCampaignBrief(params: {
+  name: string;
+  brand?: string;
+  platform?: string;
+  goals?: string;
+  tone?: 'Authentic & Raw' | 'High-Energy Promo' | 'Educational / Tutorial' | 'Premium Aesthetic';
+}): string {
+  const brand = params.brand || 'our brand';
+  const platform = params.platform || 'Instagram Reels & YouTube';
+  const tone = params.tone || 'Authentic & Raw';
+
+  return `CAMPAIGN BRIEF — ${params.name.toUpperCase()}
+Prepared by: ${brand} | Platform: ${platform} | Tone: ${tone}
+
+1. CAMPAIGN OBJECTIVE
+${params.goals || `Drive high-intent product discovery, authentic creator storytelling, and measurable conversions for ${brand}.`}
+
+2. REQUIRED DELIVERABLES
+• 1x Primary Hero Video (30–45s Reel / Short / Integration)
+• 2x Story Frames with link sticker + unique promo code
+• Submit draft Google Drive / Unlisted YouTube link via your Invode Creator Portal 48 hours prior to go-live
+
+3. RECOMMENDED HOOK & SHOT LIST
+• 0:00–0:03 (Hook): Open with a relatable pain point or bold visual transformation.
+• 0:03–0:15 (Demo): Show the product in real-life daily usage with natural lighting.
+• 0:15–0:30 (Proof & CTA): Highlight 2 key benefits, share your honest takeaway, and call out your exclusive promo code in audio + on-screen text.
+
+4. DOs & DON'Ts
+✓ Keep branding visible and well-lit; speak naturally in your own voice.
+✓ Pin your promo code / CTA comment right after posting.
+✗ Do not mention competitor brands or use copyrighted background audio for paid-usage clips.`;
+}
+
+export function scoreCreatorMatch(params: {
+  creatorPricing?: number | null;
+  engagementRate?: number | null;
+  followers?: number | null;
+  remainingBudget: number;
+}): { score: number; label: string } {
+  let score = 55;
+  const er = Number(params.engagementRate || 0);
+  const price = Number(params.creatorPricing || 0);
+  const followers = Number(params.followers || 0);
+
+  if (er >= 6) score += 25;
+  else if (er >= 4) score += 18;
+  else if (er >= 2.5) score += 10;
+
+  if (price > 0 && params.remainingBudget > 0) {
+    if (price <= params.remainingBudget * 0.25) score += 15;
+    else if (price <= params.remainingBudget) score += 8;
+    else score -= 20;
+  }
+
+  if (followers >= 50000) score += 5;
+
+  const clamped = Math.max(25, Math.min(99, score));
+  const label = clamped >= 85 ? 'Top Match' : clamped >= 70 ? 'Good Fit' : 'Standard';
+  return { score: clamped, label };
+}

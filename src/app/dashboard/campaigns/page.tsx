@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { formatINR } from '@/lib/format';
+import { formatINR, generateSmartCampaignBrief } from '@/lib/format';
 import {
   Plus,
   Search,
@@ -20,6 +20,7 @@ import {
   Trash2,
   ArrowUpRight,
   Copy,
+  Sparkles,
 } from 'lucide-react';
 
 type Campaign = {
@@ -392,10 +393,30 @@ function CampaignsContent() {
               />
             </div>
             <div className="sm:col-span-2 space-y-1.5">
-              <Label htmlFor="brief">Creator Brief & Talking Points</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="brief">Creator Brief &amp; Talking Points</Label>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    const generated = generateSmartCampaignBrief({
+                      name: formData.name || 'New Creator Campaign',
+                      brand: formData.client_brand,
+                      platform: formData.platform,
+                      goals: formData.goals,
+                    });
+                    setFormData({ ...formData, brief: generated });
+                    toast({ title: 'Smart campaign brief drafted!', variant: 'success' });
+                  }}
+                  className="gap-1 bg-zinc-50 text-xs"
+                >
+                  <Sparkles className="w-3 h-3 text-amber-500" /> Auto-Generate Brief
+                </Button>
+              </div>
               <textarea
                 id="brief"
-                className="w-full min-h-[90px] rounded-lg border border-input p-3 text-sm outline-none focus-visible:border-ring resize-y"
+                className="w-full min-h-[120px] rounded-lg border border-input p-3 text-sm outline-none focus-visible:border-ring resize-y"
                 value={formData.brief}
                 onChange={(e) => setFormData({ ...formData, brief: e.target.value })}
                 placeholder="Required deliverables, hashtags, brand guidelines, do's & don'ts..."

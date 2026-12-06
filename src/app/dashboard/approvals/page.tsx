@@ -3,11 +3,13 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { supabase } from '@/library/supabase';
-import { buildWhatsAppUrl, buildMailtoUrl, getEmbedPreviewUrl } from '@/lib/format';
+import { buildWhatsAppUrl, buildMailtoUrl, getEmbedPreviewUrl, validateExternalMediaUrl } from '@/lib/format';
 import {
   CheckCircle2,
   XCircle,
@@ -18,6 +20,7 @@ import {
   Trash2,
   Search,
   X,
+  Plus,
 } from 'lucide-react';
 
 type ApprovalItem = {
@@ -35,9 +38,17 @@ type ApprovalItem = {
   };
 };
 
+type PlacementOption = {
+  id: string;
+  status: string;
+  creators?: { name?: string };
+  campaigns?: { name?: string };
+};
+
 export default function ApprovalsPage() {
   const { toast } = useToast();
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+  const [placements, setPlacements] = useState<PlacementOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -46,6 +57,15 @@ export default function ApprovalsPage() {
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({});
   const [previewItem, setPreviewItem] = useState<ApprovalItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ApprovalItem | null>(null);
+
+  const [isSubmitOpen, setIsSubmitOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitForm, setSubmitForm] = useState({
+    campaign_creator_id: '',
+    deliverable_type: 'Instagram Reel',
+    drive_link: '',
+    caption: '',
+  });
 
   const fetchApprovals = useCallback(async () => {
     try {
@@ -87,7 +107,10 @@ export default function ApprovalsPage() {
         const userId = session?.user?.id;
         if (!userId || !active) return;
 
-        const res = await fetch(`/api/approvals?userId=${userId}`);
+        const [res, repRes] = await Promise.all([
+          fetch(`/api/approvals?userId=${userId}`),
+          fetch(`/api/reports?userId=${userId}`),
+        ]);
         if (!res.ok) throw new Error('Failed to fetch approvals queue');
 
         const data = await res.json();
@@ -99,6 +122,9 @@ export default function ApprovalsPage() {
           if (r.feedback) fbMap[r.id] = r.feedback;
         });
         setFeedbackDrafts(fbMap);
+        if (repRes.ok) {
+          setPlacements((await repRes.json()).deliverables || []);
+        }
       } catch (err) {
         if (active) {
           toast({
@@ -234,6 +260,48 @@ export default function ApprovalsPage() {
     });
   }, [approvals, statusFilter, campaignFilter, searchTerm]);
 
+  const handleStandaloneSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!submitForm.campaign_creator_id) {
+      toast({ title: 'Select a creator placement first', variant: 'error' });
+      return;
+    }
+    const check = validateExternalMediaUrl(submitForm.drive_link);
+    if (!check.valid) {
+      toast({ title: 'Invalid external link', description: check.error, variant: 'error' });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const userId = session?.user?.id;
+
+      const res = await fetch('/api/approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...submitForm, user_id: userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Submission failed');
+
+      toast({ title: 'External link added to queue', variant: 'success' });
+      setIsSubmitOpen(false);
+      setSubmitForm({ campaign_creator_id: '', deliverable_type: 'Instagram Reel', drive_link: '', caption: '' });
+      fetchApprovals();
+    } catch (err) {
+      toast({
+        title: 'Failed to submit link',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'error',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   if (isLoading) return <div className="p-8 text-zinc-500">Loading approval queue...</div>;
 
   const previewInfo = previewItem ? getEmbedPreviewUrl(previewItem.asset_url) : null;
@@ -258,7 +326,7 @@ export default function ApprovalsPage() {
             Preview creator assets, log feedback, and auto-advance approved cards in the pipeline.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <Badge variant="warning">
             {approvals.filter((a) => a.status === 'Pending Review').length} Pending
           </Badge>
@@ -268,6 +336,9 @@ export default function ApprovalsPage() {
           <Badge variant="success">
             {approvals.filter((a) => a.status === 'Approved').length} Approved
           </Badge>
+          <Button size="sm" onClick={() => setIsSubmitOpen(true)} className="bg-zinc-900 text-white gap-1 ml-1">
+            <Plus className="w-3.5 h-3.5" /> Log Draft Link
+          </Button>
         </div>
       </div>
 
@@ -452,6 +523,82 @@ export default function ApprovalsPage() {
           })
         )}
       </div>
+
+      {/* STANDALONE SUBMIT EXTERNAL LINK MODAL */}
+      {isSubmitOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-lg font-bold text-zinc-900">Log External Draft Link</h3>
+                <p className="text-xs text-zinc-500">Google Drive, YouTube, Frame.io, or Dropbox links only.</p>
+              </div>
+              <button onClick={() => setIsSubmitOpen(false)} className="text-zinc-400 hover:text-zinc-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleStandaloneSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Creator &amp; Campaign *</Label>
+                <SearchableSelect
+                  required
+                  value={submitForm.campaign_creator_id}
+                  onChange={(val) => setSubmitForm({ ...submitForm, campaign_creator_id: val })}
+                  placeholder="Search creator or campaign..."
+                  searchPlaceholder="Type creator or campaign..."
+                  options={placements.map((p) => ({
+                    value: p.id,
+                    label: p.creators?.name || 'Creator',
+                    subtitle: p.campaigns?.name || 'Campaign',
+                    badge: p.status,
+                  }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Deliverable Type</Label>
+                <select
+                  className="w-full h-9 border border-input rounded-lg px-3 text-sm bg-white"
+                  value={submitForm.deliverable_type}
+                  onChange={(e) => setSubmitForm({ ...submitForm, deliverable_type: e.target.value })}
+                >
+                  <option>Instagram Reel</option>
+                  <option>Video Draft</option>
+                  <option>YouTube Integration</option>
+                  <option>Static Post</option>
+                  <option>Story Storyboard</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>External Cloud / Media Link *</Label>
+                <Input
+                  required
+                  type="url"
+                  placeholder="https://drive.google.com/..."
+                  value={submitForm.drive_link}
+                  onChange={(e) => setSubmitForm({ ...submitForm, drive_link: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Caption / Notes</Label>
+                <textarea
+                  className="w-full border border-input rounded-xl p-2.5 text-sm h-20 resize-none outline-none"
+                  placeholder="Optional caption draft..."
+                  value={submitForm.caption}
+                  onChange={(e) => setSubmitForm({ ...submitForm, caption: e.target.value })}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setIsSubmitOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isSubmitting} className="bg-zinc-900 text-white">
+                  {isSubmitting ? 'Saving...' : 'Add to Queue'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ASSET PREVIEW MODAL */}
       {previewItem && previewInfo && (

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase, isSupabaseConfigured } from '@/library/supabase';
+import { isAdminEmail } from '@/lib/admin';
 import { CommandPalette } from '@/app/components/CommandPalette';
 import { InvodeLogo, InvodeMark } from '@/components/ui/invode-logo';
 import {
@@ -14,6 +15,7 @@ import {
   CheckSquare,
   CreditCard,
   BarChart3,
+  Inbox,
   Search,
   LogOut,
   ChevronLeft,
@@ -136,6 +138,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       exact: false,
       icon: <BarChart3 className="w-5 h-5" />,
     },
+    ...(isAdminEmail(userEmail)
+      ? [
+          {
+            name: 'Leads',
+            href: '/dashboard/leads',
+            exact: false,
+            icon: <Inbox className="w-5 h-5" />,
+          },
+        ]
+      : []),
   ];
 
   if (isCheckingAuth) {
